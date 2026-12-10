@@ -1,0 +1,63 @@
+name: Собрать APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "Название приложения"
+        default: "Моё приложение"
+      app_id:
+        description: "ID приложения латиницей, например com.ivan.game"
+        default: "com.example.myapp"
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      APP_NAME: ${{ inputs.app_name || 'Моё приложение' }}
+      APP_ID: ${{ inputs.app_id || 'com.example.myapp' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Подготовить сайт
+        run: |
+          test -f index.html || { echo "Не найден index.html в корне репозитория"; exit 1; }
+          mkdir -p /tmp/app/www
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name '.github' ! -name 'README*' -exec cp -a {} /tmp/app/www/ \;
+
+      - name: Создать Android-проект
+        working-directory: /tmp/app
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "$APP_NAME" "$APP_ID" --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: Собрать APK
+        working-directory: /tmp/app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Сохранить APK в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: APK №${{ github.run_number }}
+          body: Готовый файл app-debug.apk. Скачайте его и установите на телефон.
+          files: /tmp/app/android/app/build/outputs/apk/debug/app-debug.apk
