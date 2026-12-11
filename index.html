@@ -1,7 +1,131 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Тест</title></head>
-<body style="font-family:sans-serif;padding:24px">
-<h1>Привет!</h1><p>Моё первое приложение.</p>
-</body></html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Покупки</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2F8F5B">
+<style>
+:root{--bg:#F6F4EE;--card:#fff;--ink:#1F2A24;--mute:#6B7770;--line:#E2DED3;--acc:#2F8F5B;--accsoft:#DDF0E5;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#121815;--card:#1B2420;--ink:#E9EFEB;--mute:#93A099;--line:#2B3731;--acc:#4CC287;--accsoft:#203A2D;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(110px + env(safe-area-inset-bottom,0px))}
+main{max-width:520px;margin:0 auto}
+h1{font-size:30px;line-height:1.1;margin:0;letter-spacing:-.5px}
+.sub{color:var(--mute);margin:4px 0 18px}
+.add{display:flex;gap:8px}
+.add input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 16px}
+.add input:focus{outline:none;border-color:var(--acc)}
+.add button{font:600 26px/1 system-ui;width:54px;border:0;border-radius:14px;background:var(--acc);color:#fff;cursor:pointer}
+.add button:active{transform:scale(.95)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
+.chips button{font:inherit;font-size:15px;color:var(--ink);background:var(--accsoft);border:0;border-radius:999px;padding:8px 14px;cursor:pointer}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:24px 4px 8px;font-weight:600}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+.row{flex:1;display:flex;align-items:center;gap:14px;min-width:0;font:inherit;color:inherit;text-align:left;background:none;border:0;padding:15px 8px 15px 14px;cursor:pointer}
+.box{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center;color:transparent;font-size:16px;font-weight:700}
+.txt{overflow-wrap:anywhere}
+.done .box{background:var(--acc);border-color:var(--acc);color:#fff}
+.done .txt{text-decoration:line-through;color:var(--mute)}
+.del{flex:none;width:48px;height:48px;font-size:24px;color:var(--mute);background:none;border:0;cursor:pointer}
+.empty{text-align:center;color:var(--mute);padding:36px 12px}
+.empty b{display:block;font-size:40px;margin-bottom:6px}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
+.bar button{flex:1;max-width:250px;font:600 16px system-ui;padding:14px 10px;border-radius:14px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.bar button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar button:disabled{opacity:.4}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom,0px));max-width:488px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:15px}
+.toast button{font:600 15px system-ui;background:none;border:0;color:var(--acc);cursor:pointer;padding:4px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Покупки</h1>
+  <p class="sub" id="sub"></p>
+  <div class="add">
+    <input id="inp" placeholder="Что купить?" maxlength="80" autocomplete="off" enterkeyhint="done" aria-label="Что купить">
+    <button id="addBtn" aria-label="Добавить">+</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <ul id="todo"></ul>
+  <div class="empty hide" id="empty"><b>🛒</b>Список пуст. Добавьте первое, что нужно купить.</div>
+  <h2 id="doneH" class="hide">Куплено</h2>
+  <ul id="done"></ul>
+</main>
+<div class="bar">
+  <button id="clear" disabled>Убрать купленное</button>
+  <button id="share" class="main">Поделиться</button>
+</div>
+<div class="toast hide" id="toast"><span id="tmsg"></span><button id="tundo">Отменить</button></div>
+
+<script>
+const KEY='pokupki-v1', SUG=['Хлеб','Молоко','Яйца','Сыр','Вода','Яблоки','Курица','Картофель'];
+const $=id=>document.getElementById(id);
+let items=[];
+try{const r=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(r))items=r}catch(e){}
+let undoFn=null,tm=null;
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}}
+function toast(msg,fn){
+  $('tmsg').textContent=msg;undoFn=fn||null;
+  $('tundo').classList.toggle('hide',!fn);$('toast').classList.remove('hide');
+  clearTimeout(tm);tm=setTimeout(()=>$('toast').classList.add('hide'),5000);
+}
+function add(t){
+  t=(t||'').trim();if(!t)return;
+  items.unshift({id:Date.now()+Math.random(),t:t[0].toUpperCase()+t.slice(1),d:false});
+  render();
+}
+function row(i){
+  const li=document.createElement('li');if(i.d)li.className='done';
+  const b=document.createElement('button');b.className='row';
+  b.setAttribute('role','checkbox');b.setAttribute('aria-checked',String(i.d));
+  const bx=document.createElement('span');bx.className='box';bx.textContent='✓';
+  const tx=document.createElement('span');tx.className='txt';tx.textContent=i.t;
+  b.append(bx,tx);b.onclick=()=>{i.d=!i.d;render()};
+  const d=document.createElement('button');d.className='del';d.textContent='×';
+  d.setAttribute('aria-label','Удалить '+i.t);
+  d.onclick=()=>{
+    const idx=items.indexOf(i);items.splice(idx,1);render();
+    toast('Удалено: '+i.t,()=>{items.splice(Math.min(idx,items.length),0,i);render()});
+  };
+  li.append(b,d);return li;
+}
+function render(){
+  save();
+  const todo=items.filter(i=>!i.d),done=items.filter(i=>i.d);
+  $('todo').replaceChildren(...todo.map(row));
+  $('done').replaceChildren(...done.map(row));
+  $('doneH').classList.toggle('hide',!done.length);
+  $('empty').classList.toggle('hide',items.length>0);
+  $('sub').textContent=items.length?('Осталось купить: '+todo.length+' из '+items.length):'Ваш список на сегодня';
+  $('clear').disabled=!done.length;$('share').disabled=!todo.length;
+  const have=todo.map(i=>i.t.toLowerCase());
+  $('chips').replaceChildren(...SUG.filter(s=>!have.includes(s.toLowerCase())).map(s=>{
+    const c=document.createElement('button');c.textContent='+ '+s;c.onclick=()=>add(s);return c;
+  }));
+}
+$('addBtn').onclick=()=>{add($('inp').value);$('inp').value='';$('inp').focus()};
+$('inp').onkeydown=e=>{if(e.key==='Enter')$('addBtn').onclick()};
+$('clear').onclick=()=>{
+  const gone=items.filter(i=>i.d);items=items.filter(i=>!i.d);render();
+  toast('Убрано: '+gone.length,()=>{items=items.concat(gone);render()});
+};
+$('tundo').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('toast').classList.add('hide')};
+$('share').onclick=async()=>{
+  const text='Список покупок:\n'+items.filter(i=>!i.d).map(i=>'• '+i.t).join('\n');
+  if(navigator.share){try{await navigator.share({text});return}catch(e){if(e&&e.name==='AbortError')return}}
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(e){
+    const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+    try{ok=document.execCommand('copy')}catch(e2){}ta.remove();
+  }
+  toast(ok?'Список скопирован':'Не удалось скопировать');
+};
+render();
+</script>
+</body>
+</html>
